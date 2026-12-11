@@ -12,7 +12,10 @@ function errorHandler(err, req, res, next) {
         details = err.issues.map(({ path, message: issue }) => ({ path: path.join("."), message: issue }));
     } else if (err.code === 11000) {
         status = 409;
-        if (err.keyPattern?.userId && err.keyPattern?.mealId) {
+        if (err.keyPattern?.mealId && !err.keyPattern?.userId) {
+            message = "A kitchen record already exists for this meal";
+            code = "DUPLICATE_KITCHEN_RECORD";
+        } else if (err.keyPattern?.userId && err.keyPattern?.mealId) {
             if (req.originalUrl.startsWith("/api/checkins")) {
                 message = "A check-in already exists for this meal";
                 code = "DUPLICATE_CHECKIN";

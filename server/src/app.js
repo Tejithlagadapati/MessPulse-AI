@@ -5,6 +5,8 @@ const authRoutes = require("./routes/auth.routes");
 const mealRoutes = require("./routes/meal.routes");
 const checkinRoutes = require("./routes/checkin.routes");
 const feedbackRoutes = require("./routes/feedback.routes");
+const kitchenRoutes = require("./routes/kitchen.routes");
+const preparationRoutes = require("./routes/preparation.routes");
 const { errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
@@ -22,6 +24,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/meals", mealRoutes);
 app.use("/api/checkins", checkinRoutes);
 app.use("/api/feedback", feedbackRoutes);
+app.use("/api/kitchen", kitchenRoutes);
+app.use("/api/preparation", preparationRoutes);
 
 // Health check API
 app.get("/api/health", (req, res) => {
