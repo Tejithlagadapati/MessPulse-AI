@@ -410,22 +410,6 @@ The development process involved reviewing AI-generated changes, executing comma
 ## 📸 Screenshots and Demonstration
 
 Screenshots and a demonstration video will be added here as the application reaches its final integrated state.
-
-Suggested screenshots:
-
-| Screen | Description |
-|---|---|
-| Login | Authentication interface |
-| Student Dashboard | Meal schedule and EAT/SKIP responses |
-| Student Feedback | Meal ratings and comments |
-| Kitchen Dashboard | Daily kitchen operations |
-| Preparation Recommendations | Food preparation estimates |
-| AI Feedback Digest | AI-generated feedback insights |
-| Admin Dashboard | Campus-wide analytics |
-| Hostel Management | Multi-hostel administration |
-
-*Replace this section with actual application screenshots or a demonstration video before final submission.*
-
 ---
 
 ## 🔒 Security Considerations
