@@ -29,25 +29,30 @@ before(async () => {
             error.keyPattern = { hostelId: 1, date: 1, mealType: 1 };
             throw error;
         }
-        const meal = { ...data, dishes: data.dishes.map((dish) => dish.trim()), _id: `${String(meals.size + 1).padStart(24, "0")}`, hostelId: String(data.hostelId), cutoffTime: new Date(data.cutoffTime), status: data.status || "SCHEDULED" };
+        const meal = { ...data, dishes: data.dishes.map((dish) => dish.trim()), _id: `${String(meals.size + 1).padStart(24, "0")}`, hostelId: String(data.hostelId), cutoffTime: new Date(data.cutoffTime), status: data.status || "SCHEDULED", save: async function save() { return this; } };
         meals.set(meal._id, meal);
         return meal;
     };
-    Meal.find = (query) => ({
-        sort: async () => [...meals.values()].filter((meal) => Object.entries(query).every(([key, value]) => {
+    const queryMeals = (query) => [...meals.values()].filter((meal) => Object.entries(query).every(([key, value]) => {
             if (key === "date" && value && typeof value === "object") {
                 return (!value.$gte || meal.date >= value.$gte) && (!value.$lte || meal.date <= value.$lte);
             }
-            return meal[key] === value;
-        }))
-    });
+            return String(meal[key]) === String(value);
+        }));
+    Meal.countDocuments = async (query) => queryMeals(query).length;
+    Meal.find = (query) => {
+        const items = queryMeals(query); let skip = 0; let limit = Infinity;
+        return {
+            sort() { return this; }, skip(value) { skip = value; return this; },
+            limit(value) { limit = value; return Promise.resolve(items.slice(skip, skip + limit)); }
+        };
+    };
     Meal.findOne = async (query) => [...meals.values()].find((meal) => Object.entries(query).every(([key, value]) => String(meal[key]) === String(value))) || null;
     Meal.findOneAndUpdate = async ({ _id }, { $set }) => {
         const meal = meals.get(String(_id));
         Object.assign(meal, $set);
         return meal;
     };
-    Meal.deleteOne = async ({ _id }) => ({ deletedCount: meals.delete(String(_id)) ? 1 : 0 });
 
     server = app.listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
@@ -98,6 +103,18 @@ test("kitchen staff cannot write to another hostel and students cannot query ano
     assert.ok(ownList.json.data.meals.every((meal) => meal.hostelId === hostelA));
 });
 
+test("meal lists paginate with bounded metadata and validate pagination values", async () => {
+    const first = await request("/api/meals?page=1&limit=1", { auth: token("ADMIN") });
+    const second = await request("/api/meals?page=2&limit=1", { auth: token("ADMIN") });
+    assert.equal(first.json.data.meals.length, 1);
+    assert.equal(first.json.data.pagination.limit, 1);
+    assert.equal(first.json.data.pagination.totalItems, meals.size);
+    assert.equal(second.json.data.pagination.page, 2);
+    assert.notEqual(first.json.data.meals[0]._id, second.json.data.meals[0]._id);
+    assert.equal((await request("/api/meals?limit=101", { auth: token("ADMIN") })).status, 400);
+    assert.equal((await request("/api/meals?page=0", { auth: token("ADMIN") })).status, 400);
+});
+
 test("admin can read across hostels; staff update and delete remain scoped", async () => {
     const item = [...meals.values()].find((meal) => meal.hostelId === hostelB);
     assert.equal((await request(`/api/meals/${item._id}`, { auth: token("ADMIN") })).status, 200);
@@ -105,6 +122,8 @@ test("admin can read across hostels; staff update and delete remain scoped", asy
     assert.equal((await request(`/api/meals/${item._id}`, { method: "DELETE", auth: token("KITCHEN_STAFF", hostelA) })).status, 404);
     assert.equal((await request(`/api/meals/${item._id}`, { method: "PATCH", auth: token("KITCHEN_STAFF", hostelB), body: { dishes: ["Soup"] } })).status, 200);
     assert.equal((await request(`/api/meals/${item._id}`, { method: "DELETE", auth: token("KITCHEN_STAFF", hostelB) })).status, 200);
+    assert.equal(meals.get(item._id).status, "CANCELLED");
+    assert.equal((await request(`/api/meals/${item._id}`, { auth: token("KITCHEN_STAFF", hostelB) })).status, 200);
 });
 
 test("meal date and type duplicate is reported as a meal conflict", async () => {
@@ -130,6 +149,7 @@ test("status transitions reject invalid and terminal transitions", async () => {
     assert.equal((await request(`/api/meals/${item._id}`, { method: "PATCH", auth: token("ADMIN"), body: { status: "OPEN" } })).status, 200);
     assert.equal((await request(`/api/meals/${item._id}`, { method: "PATCH", auth: token("ADMIN"), body: { status: "CLOSED" } })).status, 200);
     assert.equal((await request(`/api/meals/${item._id}`, { method: "PATCH", auth: token("ADMIN"), body: { status: "CANCELLED" } })).json.error.code, "INVALID_MEAL_TRANSITION");
+    assert.equal((await request(`/api/meals/${item._id}`, { method: "DELETE", auth: token("ADMIN") })).json.error.code, "MEAL_NOT_CANCELLABLE");
 });
 
 test("cutoff boundary is closed at and after cutoff", () => {

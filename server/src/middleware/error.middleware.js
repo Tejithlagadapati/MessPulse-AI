@@ -3,11 +3,15 @@ const ApiError = require("../utils/ApiError");
 
 function errorHandler(err, req, res, next) {
     if (res.headersSent) return next(err);
-    let status = err.status || 500;
-    let message = err.message || "Internal server error";
-    let code = err.code || "INTERNAL_ERROR";
+    let status = 500;
+    let message = "Internal server error";
+    let code = "INTERNAL_ERROR";
     let details;
-    if (err instanceof ZodError) {
+    if (err instanceof ApiError) {
+        status = err.status;
+        message = err.message;
+        code = err.code;
+    } else if (err instanceof ZodError) {
         status = 400; message = "Invalid request data"; code = "VALIDATION_ERROR";
         details = err.issues.map(({ path, message: issue }) => ({ path: path.join("."), message: issue }));
     } else if (err.code === 11000) {
@@ -32,10 +36,12 @@ function errorHandler(err, req, res, next) {
         }
     } else if (err.name === "ValidationError" || err.name === "CastError") {
         status = 400; message = "Invalid request data"; code = "VALIDATION_ERROR";
-    } else if (!(err instanceof ApiError) && status === 500) {
-        console.error(err);
-        message = "Internal server error";
+    } else if (err.type === "entity.parse.failed") {
+        status = 400; message = "Invalid JSON request body"; code = "INVALID_JSON";
+    } else if (err.type === "entity.too.large") {
+        status = 413; message = "Request body is too large"; code = "REQUEST_TOO_LARGE";
     }
+    if (status >= 500) console.error(JSON.stringify({ level: "error", event: "request_failed", requestId: req.requestId || null, method: req.method, status, code }));
     const body = { success: false, error: { code, message } };
     if (details) body.error.details = details;
     res.status(status).json(body);

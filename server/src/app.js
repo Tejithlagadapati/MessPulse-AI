@@ -10,10 +10,14 @@ const preparationRoutes = require("./routes/preparation.routes");
 const hostelRoutes = require("./routes/hostel.routes");
 const analyticsRoutes = require("./routes/analytics.routes");
 const { errorHandler } = require("./middleware/error.middleware");
+const { securityHeaders, requestContext } = require("./middleware/security.middleware");
 
 const app = express();
 
 // Middleware
+app.disable("x-powered-by");
+app.use(securityHeaders);
+app.use(requestContext);
 app.use(cors({
     origin: process.env.CLIENT_URL || false,
     credentials: true

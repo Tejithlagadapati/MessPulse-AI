@@ -8,6 +8,6 @@ const checkInSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 checkInSchema.index({ userId: 1, mealId: 1 }, { unique: true });
-checkInSchema.index({ hostelId: 1, mealId: 1 });
 checkInSchema.index({ mealId: 1, status: 1 });
+checkInSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.models.CheckIn || mongoose.model("CheckIn", checkInSchema);

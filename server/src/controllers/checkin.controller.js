@@ -5,7 +5,10 @@ async function create(req, res, next) {
     catch (error) { next(error); }
 }
 async function listMine(req, res, next) {
-    try { res.status(200).json({ success: true, data: { checkIns: await service.listMine(req.auth) } }); }
+    try {
+        const result = await service.listMine(req.auth, req.validatedQuery);
+        res.status(200).json({ success: true, data: { checkIns: result.items, pagination: result.pagination } });
+    }
     catch (error) { next(error); }
 }
 async function update(req, res, next) {

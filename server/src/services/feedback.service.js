@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Feedback = require("../models/Feedback");
 const Meal = require("../models/Meal");
 const ApiError = require("../utils/ApiError");
+const { getPageParams, getPagination } = require("../utils/pagination");
 
 function ensureStudent(auth) {
     if (auth.role !== "STUDENT") throw new ApiError(403, "Only students can manage feedback", "FORBIDDEN");
@@ -30,12 +31,18 @@ async function create(input, auth) {
     return Feedback.create({ ...input, userId: auth.userId, mealId: meal._id, hostelId: meal.hostelId });
 }
 
-async function listMine(auth) {
+async function listMine(auth, filters = {}) {
     ensureStudent(auth);
-    return Feedback.find({ userId: auth.userId }).sort({ createdAt: -1 });
+    const query = { userId: auth.userId };
+    const { page, limit, skip } = getPageParams(filters);
+    const [totalItems, items] = await Promise.all([
+        Feedback.countDocuments(query),
+        Feedback.find(query).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit)
+    ]);
+    return { items, pagination: getPagination(page, limit, totalItems) };
 }
 
-async function getMealFeedback(mealId, auth) {
+async function getMealFeedback(mealId, auth, filters = {}) {
     if (!["ADMIN", "KITCHEN_STAFF"].includes(auth.role)) throw new ApiError(403, "You are not authorized to access meal feedback", "FORBIDDEN");
     if (!mongoose.Types.ObjectId.isValid(mealId)) throw new ApiError(404, "Meal not found", "MEAL_NOT_FOUND");
     const query = { _id: mealId };
@@ -45,31 +52,33 @@ async function getMealFeedback(mealId, auth) {
     }
     const meal = await Meal.findOne(query);
     if (!meal) throw new ApiError(404, "Meal not found", "MEAL_NOT_FOUND");
-    const feedback = await Feedback.find({ mealId: meal._id }).sort({ createdAt: -1 });
-    const dishTotals = new Map();
-    for (const item of feedback) {
-        for (const dish of item.dishRatings || []) {
-            const current = dishTotals.get(dish.dishName) || { total: 0, count: 0 };
-            current.total += dish.rating;
-            current.count += 1;
-            dishTotals.set(dish.dishName, current);
-        }
-    }
-    const overallTotal = feedback.reduce((total, item) => total + item.overallRating, 0);
-    const anonymousFeedback = feedback.map((item) => {
-        const row = typeof item.toObject === "function" ? item.toObject() : { ...item };
-        delete row.userId;
-        delete row.hostelId;
-        delete row.__v;
-        delete row.save;
-        return row;
-    });
+    const { page, limit, skip } = getPageParams(filters);
+    const [aggregated] = await Feedback.aggregate([
+        { $match: { mealId: meal._id, hostelId: meal.hostelId } },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $facet: {
+            stats: [{ $group: { _id: null, count: { $sum: 1 }, total: { $sum: "$overallRating" } } }],
+            dishes: [
+                { $unwind: "$dishRatings" },
+                { $group: { _id: "$dishRatings.dishName", total: { $sum: "$dishRatings.rating" }, count: { $sum: 1 } } },
+                { $sort: { _id: 1 } }
+            ],
+            feedback: [
+                { $skip: skip }, { $limit: limit },
+                { $project: { userId: 0, hostelId: 0, __v: 0 } }
+            ]
+        } }
+    ]);
+    const stats = aggregated?.stats?.[0];
+    const count = stats?.count || 0;
+    const anonymousFeedback = aggregated?.feedback || [];
     return {
         mealId: String(meal._id),
-        count: feedback.length,
-        overallAverage: feedback.length ? Number((overallTotal / feedback.length).toFixed(2)) : null,
-        dishAverages: [...dishTotals].map(([dishName, value]) => ({ dishName, average: Number((value.total / value.count).toFixed(2)), count: value.count })),
-        feedback: anonymousFeedback
+        count,
+        overallAverage: count ? Number((stats.total / count).toFixed(2)) : null,
+        dishAverages: (aggregated?.dishes || []).map((value) => ({ dishName: value._id, average: Number((value.total / value.count).toFixed(2)), count: value.count })),
+        feedback: anonymousFeedback,
+        pagination: getPagination(page, limit, count)
     };
 }
 

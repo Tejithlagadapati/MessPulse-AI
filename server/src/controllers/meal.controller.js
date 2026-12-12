@@ -2,8 +2,8 @@ const mealService = require("../services/meal.service");
 
 async function list(req, res, next) {
     try {
-        const meals = await mealService.listMeals(req.validatedQuery, req.auth);
-        res.status(200).json({ success: true, data: { meals } });
+        const result = await mealService.listMeals(req.validatedQuery, req.auth);
+        res.status(200).json({ success: true, data: { meals: result.items, pagination: result.pagination } });
     } catch (error) { next(error); }
 }
 

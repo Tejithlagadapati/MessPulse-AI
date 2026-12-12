@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Hostel = require("../models/Hostel");
 const ApiError = require("../utils/ApiError");
+const { getPageParams, getPagination } = require("../utils/pagination");
 
 function assertAdmin(auth) {
     if (auth?.role !== "ADMIN") throw new ApiError(403, "Only administrators can manage hostels", "FORBIDDEN");
@@ -10,13 +11,18 @@ function validId(id) {
     return mongoose.Types.ObjectId.isValid(id);
 }
 
-async function listHostels(includeInactive, auth) {
+async function listHostels(includeInactive, auth, filters = {}) {
     if (includeInactive) assertAdmin(auth);
     const showAll = includeInactive === true && auth?.role === "ADMIN";
-    return Hostel.find(showAll ? {} : { status: "ACTIVE" })
+    const query = showAll ? {} : { status: "ACTIVE" };
+    const { page, limit, skip } = getPageParams(filters);
+    const [totalItems, items] = await Promise.all([
+        Hostel.countDocuments(query),
+        Hostel.find(query)
         .select(showAll ? "_id name location status createdAt updatedAt" : "_id name")
-        .sort({ name: 1 })
-        .lean();
+        .sort({ name: 1, _id: 1 }).skip(skip).limit(limit).lean()
+    ]);
+    return { items, pagination: getPagination(page, limit, totalItems) };
 }
 
 async function createHostel(input, auth) {

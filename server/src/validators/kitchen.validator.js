@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginationFields } = require("./pagination.validator");
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const quantity = z.number().finite().min(0);
@@ -35,9 +36,15 @@ const updateKitchenRecordSchema = z.object({
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one field is required");
 
 const kitchenQuerySchema = z.object({
+    ...paginationFields,
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    hostelId: id.optional()
+}).strict().refine(({ from, to }) => !from || !to || new Date(from) <= new Date(to), "from must be on or before to");
+const kitchenDashboardQuerySchema = z.object({
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),
     hostelId: id.optional()
 }).strict().refine(({ from, to }) => !from || !to || new Date(from) <= new Date(to), "from must be on or before to");
 
-module.exports = { createKitchenRecordSchema, updateKitchenRecordSchema, kitchenQuerySchema };
+module.exports = { createKitchenRecordSchema, updateKitchenRecordSchema, kitchenQuerySchema, kitchenDashboardQuerySchema };

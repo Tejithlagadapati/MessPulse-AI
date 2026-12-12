@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginationFields } = require("./pagination.validator");
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Invalid hostel id");
 const fields = {
@@ -12,6 +13,6 @@ const updateHostelSchema = z.object({
     location: fields.location.optional()
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one field is required");
 const updateHostelStatusSchema = z.object({ status: z.enum(["ACTIVE", "INACTIVE"]) }).strict();
-const listHostelsQuerySchema = z.object({ includeInactive: z.enum(["true", "false"]).optional() }).strict();
+const listHostelsQuerySchema = z.object({ includeInactive: z.enum(["true", "false"]).optional(), ...paginationFields }).strict();
 
 module.exports = { id, createHostelSchema, updateHostelSchema, updateHostelStatusSchema, listHostelsQuerySchema };

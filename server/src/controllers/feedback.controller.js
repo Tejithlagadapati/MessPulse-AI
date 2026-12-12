@@ -6,11 +6,14 @@ async function create(req, res, next) {
     catch (error) { next(error); }
 }
 async function listMine(req, res, next) {
-    try { res.status(200).json({ success: true, data: { feedback: await service.listMine(req.auth) } }); }
+    try {
+        const result = await service.listMine(req.auth, req.validatedQuery);
+        res.status(200).json({ success: true, data: { feedback: result.items, pagination: result.pagination } });
+    }
     catch (error) { next(error); }
 }
 async function getMeal(req, res, next) {
-    try { res.status(200).json({ success: true, data: await service.getMealFeedback(req.params.mealId, req.auth) }); }
+    try { res.status(200).json({ success: true, data: await service.getMealFeedback(req.params.mealId, req.auth, req.validatedQuery) }); }
     catch (error) { next(error); }
 }
 async function update(req, res, next) {

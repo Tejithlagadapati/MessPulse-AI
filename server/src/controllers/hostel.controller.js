@@ -2,8 +2,8 @@ const hostelService = require("../services/hostel.service");
 
 async function list(req, res, next) {
     try {
-        const hostels = await hostelService.listHostels(req.validatedQuery.includeInactive === "true", req.auth);
-        res.status(200).json({ success: true, data: { hostels } });
+        const result = await hostelService.listHostels(req.validatedQuery.includeInactive === "true", req.auth, req.validatedQuery);
+        res.status(200).json({ success: true, data: { hostels: result.items, pagination: result.pagination } });
     } catch (error) { next(error); }
 }
 

@@ -3,6 +3,7 @@ const KitchenRecord = require("../models/KitchenRecord");
 const Meal = require("../models/Meal");
 const Hostel = require("../models/Hostel");
 const ApiError = require("../utils/ApiError");
+const { getPageParams, getPagination } = require("../utils/pagination");
 
 function assertManager(auth) {
     if (!["ADMIN", "KITCHEN_STAFF"].includes(auth.role)) throw new ApiError(403, "You are not authorized to access kitchen records", "FORBIDDEN");
@@ -57,14 +58,24 @@ async function create(input, auth) {
     });
 }
 
-async function list(filters, auth) {
+function buildRecordQuery(filters, auth) {
     const query = scopedQuery(auth, filters.hostelId);
     if (filters.from || filters.to) {
         query.createdAt = {};
         if (filters.from) query.createdAt.$gte = new Date(filters.from);
         if (filters.to) query.createdAt.$lte = new Date(filters.to);
     }
-    return KitchenRecord.find(query).sort({ createdAt: -1 });
+    return query;
+}
+
+async function list(filters, auth) {
+    const query = buildRecordQuery(filters, auth);
+    const { page, limit, skip } = getPageParams(filters);
+    const [totalItems, items] = await Promise.all([
+        KitchenRecord.countDocuments(query),
+        KitchenRecord.find(query).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit)
+    ]);
+    return { items, pagination: getPagination(page, limit, totalItems) };
 }
 
 async function get(id, auth) {
@@ -98,7 +109,8 @@ function quantitySummary(record) {
 }
 
 async function dashboard(filters, auth) {
-    const records = await list(filters, auth);
+    const query = buildRecordQuery(filters, auth);
+    const records = await KitchenRecord.find(query).sort({ createdAt: -1, _id: -1 });
     const totals = records.reduce((sum, record) => {
         sum.preparedQuantityKg += record.preparedQuantityKg;
         sum.leftoverQuantityKg += record.leftoverQuantityKg;

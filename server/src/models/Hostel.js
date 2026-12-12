@@ -7,5 +7,5 @@ const hostelSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 hostelSchema.index({ name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
-hostelSchema.index({ status: 1 });
+hostelSchema.index({ status: 1, name: 1, _id: 1 });
 module.exports = mongoose.models.Hostel || mongoose.model("Hostel", hostelSchema);

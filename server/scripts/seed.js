@@ -75,7 +75,7 @@ async function seed() {
 }
 
 seed().catch((error) => {
-    console.error(`Seed failed: ${error.message}`);
+    console.error(JSON.stringify({ level: "error", event: "seed_failed", errorType: error.name || "Error" }));
     process.exitCode = 1;
 }).finally(async () => {
     const mongoose = require("mongoose");

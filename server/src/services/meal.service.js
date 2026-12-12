@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Meal = require("../models/Meal");
 const Hostel = require("../models/Hostel");
 const ApiError = require("../utils/ApiError");
+const { getPageParams, getPagination } = require("../utils/pagination");
 
 const MANAGERS = ["ADMIN", "KITCHEN_STAFF"];
 const TRANSITIONS = {
@@ -64,7 +65,12 @@ async function listMeals(filters, auth) {
         if (filters.from) query.date.$gte = filters.from;
         if (filters.to) query.date.$lte = filters.to;
     }
-    return Meal.find(query).sort({ date: 1, mealType: 1 });
+    const { page, limit, skip } = getPageParams(filters);
+    const [totalItems, items] = await Promise.all([
+        Meal.countDocuments(query),
+        Meal.find(query).sort({ date: 1, mealType: 1, _id: 1 }).skip(skip).limit(limit)
+    ]);
+    return { items, pagination: getPagination(page, limit, totalItems) };
 }
 
 async function getMeal(id, auth) {
@@ -91,6 +97,10 @@ async function updateMeal(id, input, auth) {
     if (auth.role === "KITCHEN_STAFF" && String(meal.hostelId) !== String(auth.hostelId)) {
         throw new ApiError(403, "You are not authorized to manage this hostel's meals", "FORBIDDEN");
     }
+    if (input.status !== "CANCELLED") {
+        const activeHostel = await Hostel.findOne({ _id: meal.hostelId, status: "ACTIVE" });
+        if (!activeHostel) throw new ApiError(409, "Meals cannot be changed for an inactive hostel", "HOSTEL_INACTIVE");
+    }
     if (input.status && input.status !== meal.status && !TRANSITIONS[meal.status]?.includes(input.status)) {
         throw new ApiError(409, `Meal cannot transition from ${meal.status} to ${input.status}`, "INVALID_MEAL_TRANSITION");
     }
@@ -105,8 +115,10 @@ async function deleteMeal(id, auth) {
     if (auth.role === "KITCHEN_STAFF" && String(meal.hostelId) !== String(auth.hostelId)) {
         throw new ApiError(403, "You are not authorized to manage this hostel's meals", "FORBIDDEN");
     }
-    await Meal.deleteOne({ _id: meal._id });
-    return meal;
+    if (meal.status === "CLOSED") throw new ApiError(409, "Served meals cannot be cancelled", "MEAL_NOT_CANCELLABLE");
+    if (meal.status === "CANCELLED") return meal;
+    meal.status = "CANCELLED";
+    return meal.save();
 }
 
 module.exports = { listMeals, getMeal, createMeal, updateMeal, deleteMeal, assertCheckInOpen };

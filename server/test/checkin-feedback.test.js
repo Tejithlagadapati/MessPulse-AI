@@ -6,6 +6,7 @@ process.env.JWT_SECRET = "test-secret-long-enough-for-checkin-feedback";
 const Meal = require("../src/models/Meal");
 const CheckIn = require("../src/models/CheckIn");
 const Feedback = require("../src/models/Feedback");
+const Hostel = require("../src/models/Hostel");
 const app = require("../src/app");
 const meals = new Map();
 const checkIns = new Map();
@@ -29,7 +30,14 @@ function recordStore(map, id, data) {
     map.set(id, record);
     return record;
 }
-function sorted(records) { return { sort: async () => records }; }
+function sorted(records) {
+    let skip = 0; let limit = Infinity;
+    return {
+        sort() { return this; },
+        skip(value) { skip = value; return this; },
+        limit(value) { limit = value; return Promise.resolve(records.slice(skip, skip + limit)); }
+    };
+}
 
 before(async () => {
     meals.set(mealOpen, { _id: mealOpen, hostelId: hostelA, dishes: ["Rice", "Dal"], status: "OPEN", cutoffTime: new Date(Date.now() + 60_000) });
@@ -38,11 +46,13 @@ before(async () => {
     meals.set(mealFuture, { _id: mealFuture, hostelId: hostelA, dishes: ["Rice"], status: "OPEN", cutoffTime: new Date(Date.now() + 60_000) });
 
     Meal.findOne = async (query) => [...meals.values()].find((meal) => Object.entries(query).every(([key, value]) => String(meal[key]) === String(value))) || null;
+    Hostel.findOne = async ({ _id, status }) => status === "ACTIVE" && String(_id) === hostelA ? { _id } : null;
     CheckIn.create = async (data) => {
         const duplicate = [...checkIns.values()].find((item) => item.userId === data.userId && item.mealId === String(data.mealId));
         if (duplicate) { const error = new Error("duplicate"); error.code = 11000; error.keyPattern = { userId: 1, mealId: 1 }; throw error; }
         return recordStore(checkIns, `${String(checkIns.size + 1).padStart(24, "0")}`, { ...data, userId: String(data.userId), mealId: String(data.mealId), hostelId: String(data.hostelId) });
     };
+    CheckIn.countDocuments = async (query) => [...checkIns.values()].filter((item) => item.userId === query.userId).length;
     CheckIn.find = (query) => sorted([...checkIns.values()].filter((item) => item.userId === query.userId));
     CheckIn.findOne = async (query) => [...checkIns.values()].find((item) => Object.entries(query).every(([key, value]) => String(item[key]) === String(value))) || null;
 
@@ -51,7 +61,25 @@ before(async () => {
         if (duplicate) { const error = new Error("duplicate"); error.code = 11000; error.keyPattern = { userId: 1, mealId: 1 }; throw error; }
         return recordStore(feedbackItems, `${String(feedbackItems.size + 1).padStart(24, "0")}`, { ...data, userId: String(data.userId), mealId: String(data.mealId), hostelId: String(data.hostelId) });
     };
+    Feedback.countDocuments = async (query) => [...feedbackItems.values()].filter((item) => Object.entries(query).every(([key, value]) => String(item[key]) === String(value))).length;
     Feedback.find = (query) => sorted([...feedbackItems.values()].filter((item) => Object.entries(query).every(([key, value]) => String(item[key]) === String(value))));
+    Feedback.aggregate = async (pipeline) => {
+        const mealMatch = pipeline[0].$match;
+        const feedback = [...feedbackItems.values()].filter((item) => String(item.mealId) === String(mealMatch.mealId));
+        const dishMap = new Map();
+        for (const item of feedback) for (const dish of item.dishRatings || []) {
+            const current = dishMap.get(dish.dishName) || { _id: dish.dishName, total: 0, count: 0 };
+            current.total += dish.rating; current.count += 1; dishMap.set(dish.dishName, current);
+        }
+        const facetPipeline = pipeline.find((stage) => stage.$facet).$facet;
+        const skip = facetPipeline.feedback.find((stage) => stage.$skip)?.$skip || 0;
+        const limit = facetPipeline.feedback.find((stage) => stage.$limit)?.$limit || 20;
+        return [{
+            stats: feedback.length ? [{ count: feedback.length, total: feedback.reduce((sum, item) => sum + item.overallRating, 0) }] : [],
+            dishes: [...dishMap.values()],
+            feedback: feedback.slice(skip, skip + limit).map((item) => { const { userId, hostelId, ...safe } = item; return safe; })
+        }];
+    };
     Feedback.findOne = async (query) => [...feedbackItems.values()].find((item) => Object.entries(query).every(([key, value]) => String(item[key]) === String(value))) || null;
 
     server = app.listen(0);
@@ -82,11 +110,16 @@ test("students can submit EAT and SKIP; repeated submissions are rejected and ed
     assert.equal(duplicate.json.error.code, "DUPLICATE_CHECKIN");
     const skip = await request("/api/checkins", { method: "POST", auth: studentToken(studentB), body: { mealId: mealOpen, status: "SKIP" } });
     assert.equal(skip.status, 201);
+    const extra = await request("/api/checkins", { method: "POST", auth: studentToken(), body: { mealId: mealFuture, status: "EAT" } });
+    assert.equal(extra.status, 201);
     const updated = await request(`/api/checkins/${eat.json.data.checkIn._id}`, { method: "PATCH", auth: studentToken(), body: { status: "SKIP" } });
     assert.equal(updated.status, 200);
     assert.equal(updated.json.data.checkIn.status, "SKIP");
     const mine = await request("/api/checkins/my", { auth: studentToken() });
-    assert.equal(mine.json.data.checkIns.length, 1);
+    assert.equal(mine.json.data.checkIns.length, 2);
+    const checkInPage = await request("/api/checkins/my?page=2&limit=1", { auth: studentToken() });
+    assert.equal(checkInPage.json.data.checkIns.length, 1);
+    assert.equal(checkInPage.json.data.pagination.totalItems, 2);
 });
 
 test("check-ins enforce cutoff, meal state, and hostel ownership", async () => {
@@ -96,6 +129,15 @@ test("check-ins enforce cutoff, meal state, and hostel ownership", async () => {
     assert.equal((await request("/api/checkins", { method: "POST", auth: studentToken(), body: { mealId: mealOtherHostel, status: "EAT" } })).status, 404);
     const nonStudent = await request("/api/checkins/my", { auth: token("ADMIN", "admin", null) });
     assert.equal(nonStudent.status, 403);
+});
+
+test("inactive hostels cannot add check-ins but historical reads remain available", async () => {
+    Hostel.findOne = async () => null;
+    const result = await request("/api/checkins", { method: "POST", auth: studentToken(), body: { mealId: mealOpen, status: "EAT" } });
+    assert.equal(result.status, 409);
+    assert.equal(result.json.error.code, "HOSTEL_INACTIVE");
+    assert.equal((await request("/api/checkins/my", { auth: studentToken() })).status, 200);
+    Hostel.findOne = async ({ _id, status }) => status === "ACTIVE" && String(_id) === hostelA ? { _id } : null;
 });
 
 test("feedback validates ratings, requires a served meal, and prevents duplicate submissions", async () => {
@@ -116,11 +158,17 @@ test("feedback is private to its author; meal feedback requires authorized and h
     const own = await request("/api/feedback/my", { auth: studentToken() });
     assert.equal(own.status, 200);
     assert.equal(own.json.data.feedback.length, 1);
+    assert.equal(own.json.data.pagination.totalItems, 1);
+    assert.equal((await request("/api/feedback/my?page=2&limit=1", { auth: studentToken() })).json.data.feedback.length, 0);
     assert.equal((await request("/api/feedback/meal/" + mealClosed, { auth: studentToken() })).status, 403);
     assert.equal((await request(`/api/feedback/meal/${mealClosed}`, { auth: token("KITCHEN_STAFF", "staff-b", hostelB) })).status, 404);
     const staff = await request(`/api/feedback/meal/${mealClosed}`, { auth: token("KITCHEN_STAFF", "staff-a", hostelA) });
     assert.equal(staff.status, 200);
     assert.equal(staff.json.data.count, 1);
+    assert.equal(staff.json.data.pagination.totalItems, 1);
+    const feedbackPage = await request(`/api/feedback/meal/${mealClosed}?page=2&limit=1`, { auth: token("KITCHEN_STAFF", "staff-a", hostelA) });
+    assert.equal(feedbackPage.json.data.feedback.length, 0);
+    assert.equal(feedbackPage.json.data.count, 1);
     assert.equal(staff.json.data.overallAverage, 5);
     assert.equal("userId" in staff.json.data.feedback[0], false);
     const modified = await request(`/api/feedback/${own.json.data.feedback[0]._id}`, { method: "PATCH", auth: studentToken(), body: { overallRating: 3 } });

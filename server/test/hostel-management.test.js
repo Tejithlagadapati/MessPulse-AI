@@ -33,15 +33,20 @@ function matches(item, query) {
 before(async () => {
     hostels.set(h1, doc({ _id: h1, name: "Maple", location: "North", status: "ACTIVE" }));
     hostels.set(h2, doc({ _id: h2, name: "Cedar", location: "South", status: "ACTIVE" }));
+    Hostel.countDocuments = async (query) => [...hostels.values()].filter((item) => matches(item, query)).length;
     Hostel.find = (query) => {
         let projection;
+        let skip = 0;
+        let limit = Infinity;
         const q = {
             select(value) { projection = value; return this; },
             sort() { return this; },
+            skip(value) { skip = value; return this; },
+            limit(value) { limit = value; return this; },
             lean: async () => [...hostels.values()].filter((item) => matches(item, query)).map((item) => {
                 const fields = projection.split(" ");
                 return Object.fromEntries(fields.filter((field) => field in item).map((field) => [field, item[field]]));
-            })
+            }).slice(skip, skip + limit)
         };
         return q;
     };
@@ -85,6 +90,10 @@ test("public listing stays active-only; admin can list inactive hostels", async 
     assert.ok("location" in adminList.json.data.hostels[0]);
     assert.equal((await request("/api/hostels?includeInactive=true")).status, 401);
     assert.equal((await request("/api/hostels?includeInactive=true", { auth: token("STUDENT") })).status, 403);
+    const adminPage = await request("/api/hostels?includeInactive=true&page=2&limit=1", { auth: token("ADMIN") });
+    assert.equal(adminPage.json.data.hostels.length, 1);
+    assert.equal(adminPage.json.data.pagination.totalItems, 2);
+    assert.equal((await request("/api/hostels?page=1&limit=101")).status, 400);
     hostels.get(h2).status = "ACTIVE";
 });
 
@@ -111,6 +120,8 @@ test("inactive hostels block meal and kitchen writes while historical reads rema
     assert.equal(registration.json.error.code, "INVALID_HOSTEL");
     const mealResponse = await request("/api/meals", { method: "POST", auth: token("KITCHEN_STAFF", h1), body: { date: "2026-12-12", mealType: "LUNCH", hostelId: h1, dishes: ["Rice"], cutoffTime: "2026-12-12T10:00:00Z" } });
     assert.equal(mealResponse.json.error.code, "INVALID_HOSTEL");
+    const oldMealUpdate = await request(`/api/meals/${mealId}`, { method: "PATCH", auth: token("KITCHEN_STAFF", h1), body: { dishes: ["New Rice"] } });
+    assert.equal(oldMealUpdate.json.error.code, "HOSTEL_INACTIVE");
     const recordResponse = await request("/api/kitchen/records", { method: "POST", auth: token("KITCHEN_STAFF", h1), body: { mealId, preparedQuantityKg: 3, leftoverQuantityKg: 1 } });
     assert.equal(recordResponse.json.error.code, "HOSTEL_INACTIVE");
     const historicalMeal = await request(`/api/meals/${mealId}`, { auth: token("KITCHEN_STAFF", h1) });

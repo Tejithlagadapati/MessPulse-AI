@@ -1,4 +1,4 @@
-const { test, before, after } = require("node:test");
+const { test, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const jwt = require("jsonwebtoken");
 
@@ -10,6 +10,7 @@ const provider = require("../src/services/llm/groq.provider");
 const { providerError } = require("../src/services/llm/errors");
 const digestService = require("../src/services/feedback-digest.service");
 const app = require("../src/app");
+const { digestRateLimiter } = require("../src/middleware/rate-limit.middleware");
 
 const hostelA = "64b000000000000000000001";
 const hostelB = "64b000000000000000000002";
@@ -64,6 +65,8 @@ before(async () => {
     await new Promise((resolve) => server.once("listening", resolve));
     base = `http://127.0.0.1:${server.address().port}`;
 });
+
+beforeEach(() => digestRateLimiter.reset());
 
 after(async () => {
     provider.generateDigest = providerImpl;

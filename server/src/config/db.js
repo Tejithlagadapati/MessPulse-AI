@@ -6,16 +6,14 @@ const connectDB = async () => {
         const connection = await mongoose.connect(
             process.env.MONGO_URI,
             {
-                serverSelectionTimeoutMS: 10000
+                serverSelectionTimeoutMS: 10000,
+                autoIndex: process.env.NODE_ENV !== "production"
             }
         );
 
-        console.log(
-            `MongoDB connected: ${connection.connection.host}`
-        );
+        console.log(JSON.stringify({ level: "info", event: "mongodb_connected" }));
 
     } catch (error) {
-        console.error("MongoDB connection failed:", error.message);
         throw error;
     }
 };

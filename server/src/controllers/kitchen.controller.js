@@ -5,7 +5,10 @@ async function create(req, res, next) {
     catch (error) { next(error); }
 }
 async function list(req, res, next) {
-    try { res.status(200).json({ success: true, data: { records: await service.list(req.validatedQuery, req.auth) } }); }
+    try {
+        const result = await service.list(req.validatedQuery, req.auth);
+        res.status(200).json({ success: true, data: { records: result.items, pagination: result.pagination } });
+    }
     catch (error) { next(error); }
 }
 async function get(req, res, next) {

@@ -13,20 +13,25 @@ const records = [
 ];
 
 before(async () => {
+    Hostel.countDocuments = async (filter) => mode === "empty" ? 0 : records.filter((hostel) => hostel.status === filter.status).length;
     Hostel.find = (filter) => {
         let fields;
         let sortOrder;
+        let skip = 0;
+        let limit = Infinity;
         const query = {
             select(selection) { fields = selection; return this; },
             sort(order) { sortOrder = order; return this; },
+            skip(value) { skip = value; return this; },
+            limit(value) { limit = value; return this; },
             lean() {
                 if (mode === "database-error") return Promise.reject(new Error("database private detail"));
                 assert.deepEqual(filter, { status: "ACTIVE" });
                 assert.equal(fields, "_id name");
-                assert.deepEqual(sortOrder, { name: 1 });
+                assert.deepEqual(sortOrder, { name: 1, _id: 1 });
                 const active = records.filter((hostel) => hostel.status === filter.status);
                 if (mode === "empty") return Promise.resolve([]);
-                return Promise.resolve(active.sort((a, b) => a.name.localeCompare(b.name)).map(({ _id, name }) => ({ _id, name })));
+                return Promise.resolve(active.sort((a, b) => a.name.localeCompare(b.name)).slice(skip, skip + limit).map(({ _id, name }) => ({ _id, name })));
             }
         };
         return query;
@@ -52,7 +57,7 @@ test("public list returns only active hostel IDs and names in the API envelope",
         data: { hostels: [
             { _id: "64b000000000000000000002", name: "Cedar House" },
             { _id: "64b000000000000000000001", name: "Maple House" }
-        ] }
+        ], pagination: { page: 1, limit: 20, totalItems: 2, totalPages: 1 } }
     });
     assert.equal(JSON.stringify(result.json).includes("location"), false);
 });
@@ -61,7 +66,7 @@ test("empty active-hostel collection returns an empty list", async () => {
     mode = "empty";
     const result = await request();
     assert.equal(result.status, 200);
-    assert.deepEqual(result.json, { success: true, data: { hostels: [] } });
+    assert.deepEqual(result.json, { success: true, data: { hostels: [], pagination: { page: 1, limit: 20, totalItems: 0, totalPages: 0 } } });
 });
 
 test("database errors return a generic server error without database details", async () => {

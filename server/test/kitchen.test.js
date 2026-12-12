@@ -27,7 +27,15 @@ function makeRecord(data) {
     records.set(record._id, record);
     return record;
 }
-function queryResult(items) { return { sort: async () => items }; }
+function queryResult(items) {
+    let skip = 0; let limit = Infinity;
+    return {
+        sort() { return this; },
+        skip(value) { skip = value; return this; },
+        limit(value) { limit = value; return Promise.resolve(items.slice(skip, skip + limit)); },
+        then(resolve, reject) { return Promise.resolve(items).then(resolve, reject); }
+    };
+}
 
 before(async () => {
     meals.set(mealA, { _id: mealA, hostelId: hostelA });
@@ -39,10 +47,12 @@ before(async () => {
         if (exists) { const error = new Error("duplicate"); error.code = 11000; error.keyPattern = { mealId: 1 }; throw error; }
         return makeRecord({ ...data, mealId: String(data.mealId), hostelId: String(data.hostelId), recordedBy: String(data.recordedBy) });
     };
-    KitchenRecord.find = (query) => queryResult([...records.values()].filter((record) => Object.entries(query).every(([key, value]) => {
+    const queryRecords = (query) => [...records.values()].filter((record) => Object.entries(query).every(([key, value]) => {
         if (key === "createdAt") return (!value.$gte || record.createdAt >= value.$gte) && (!value.$lte || record.createdAt <= value.$lte);
         return String(record[key]) === String(value);
-    })));
+    }));
+    KitchenRecord.countDocuments = async (query) => queryRecords(query).length;
+    KitchenRecord.find = (query) => queryResult(queryRecords(query));
     KitchenRecord.findOne = async (query) => [...records.values()].find((record) => Object.entries(query).every(([key, value]) => String(record[key]) === String(value))) || null;
     server = app.listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
@@ -116,6 +126,9 @@ test("admins can read records across hostels and update authorized records", asy
     assert.equal(created.status, 201);
     const all = await request("/api/kitchen/records", { auth: admin });
     assert.equal(all.json.data.records.length, 2);
+    const page = await request("/api/kitchen/records?page=2&limit=1", { auth: admin });
+    assert.equal(page.json.data.records.length, 1);
+    assert.equal(page.json.data.pagination.totalItems, 2);
     const detail = await request(`/api/kitchen/records/${created.json.data.record._id}`, { auth: admin });
     assert.equal(detail.status, 200);
     const edit = await request(`/api/kitchen/records/${created.json.data.record._id}`, { method: "PATCH", auth: staff, body: { notes: "Updated" } });

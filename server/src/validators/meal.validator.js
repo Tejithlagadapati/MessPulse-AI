@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { paginationFields } = require("./pagination.validator");
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
     const date = new Date(`${value}T00:00:00.000Z`);
@@ -28,6 +29,7 @@ const updateMealSchema = z.object({
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one field is required");
 
 const listMealsSchema = z.object({
+    ...paginationFields,
     date: dateSchema.optional(),
     from: dateSchema.optional(),
     to: dateSchema.optional(),

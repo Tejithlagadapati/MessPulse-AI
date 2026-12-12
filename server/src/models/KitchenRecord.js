@@ -31,5 +31,6 @@ kitchenRecordSchema.virtual("wastePercentage").get(function getWastePercentage()
 });
 
 kitchenRecordSchema.index({ mealId: 1 }, { unique: true });
-kitchenRecordSchema.index({ hostelId: 1, createdAt: -1 });
+kitchenRecordSchema.index({ hostelId: 1, createdAt: -1, _id: -1 });
+kitchenRecordSchema.index({ createdAt: -1, _id: -1 });
 module.exports = mongoose.models.KitchenRecord || mongoose.model("KitchenRecord", kitchenRecordSchema);

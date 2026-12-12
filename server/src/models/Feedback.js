@@ -13,5 +13,6 @@ const feedbackSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 feedbackSchema.index({ userId: 1, mealId: 1 }, { unique: true });
-feedbackSchema.index({ hostelId: 1, mealId: 1 });
+feedbackSchema.index({ userId: 1, createdAt: -1, _id: -1 });
+feedbackSchema.index({ hostelId: 1, mealId: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.models.Feedback || mongoose.model("Feedback", feedbackSchema);
