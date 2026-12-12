@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/analytics.test.js test/auth.test.js test/checkin-feedback.test.js test/feedback-digest.test.js test/hardening.test.js test/hostel-management.test.js test/hostel.test.js test/kitchen.test.js test/meal.test.js test/preparation.test.js",
+    "test:integration": "node --test integration-tests/mongo-live.test.js",
+    "test:all": "npm test && npm run test:integration",
     "seed": "node scripts/seed.js",
     "start": "node server.js",
     "dev": "nodemon server.js"

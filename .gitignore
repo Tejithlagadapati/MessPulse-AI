@@ -11,6 +11,8 @@ server/dist/
 .env
 .env.*
 !.env.example
+!.env.integration.example
+
 
 # Logs
 *.log
