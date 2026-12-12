@@ -13,6 +13,7 @@ const kitchenRecordSchema = new mongoose.Schema({
     recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     preparedQuantityKg: quantity,
     leftoverQuantityKg: { ...quantity, validate: { validator(value) { return value <= this.preparedQuantityKg; }, message: "Leftover quantity cannot exceed prepared quantity" } },
+    actualAttendance: { type: Number, min: 0, validate: { validator(value) { return value == null || Number.isInteger(value); }, message: "Actual attendance must be a non-negative integer" }, default: undefined },
     shortageOccurred: { type: Boolean, required: true, default: false },
     shortageDetails: { type: String, trim: true, maxlength: 1000 },
     notes: { type: String, trim: true, maxlength: 2000 },

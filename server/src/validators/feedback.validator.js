@@ -9,4 +9,4 @@ const fields = {
 };
 const createFeedbackSchema = z.object({ mealId: id, ...fields }).strict();
 const updateFeedbackSchema = z.object(fields).strict().refine((value) => Object.keys(value).length > 0, "At least one field is required");
-module.exports = { createFeedbackSchema, updateFeedbackSchema };
+module.exports = { id, createFeedbackSchema, updateFeedbackSchema };

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const KitchenRecord = require("../models/KitchenRecord");
 const Meal = require("../models/Meal");
+const Hostel = require("../models/Hostel");
 const ApiError = require("../utils/ApiError");
 
 function assertManager(auth) {
@@ -46,6 +47,8 @@ async function create(input, auth) {
     if (auth.role === "KITCHEN_STAFF" && String(meal.hostelId) !== String(auth.hostelId)) {
         throw new ApiError(404, "Meal not found", "MEAL_NOT_FOUND");
     }
+    const hostel = await Hostel.findOne({ _id: meal.hostelId, status: "ACTIVE" });
+    if (!hostel) throw new ApiError(409, "Kitchen operations are unavailable for an inactive hostel", "HOSTEL_INACTIVE");
     return KitchenRecord.create({
         ...input,
         mealId: meal._id,
@@ -74,6 +77,8 @@ async function get(id, auth) {
 
 async function update(id, input, auth) {
     const record = await get(id, auth);
+    const hostel = await Hostel.findOne({ _id: record.hostelId, status: "ACTIVE" });
+    if (!hostel) throw new ApiError(409, "Kitchen operations are unavailable for an inactive hostel", "HOSTEL_INACTIVE");
     const prepared = input.preparedQuantityKg ?? record.preparedQuantityKg;
     const leftover = input.leftoverQuantityKg ?? record.leftoverQuantityKg;
     validateTotals(prepared, leftover);

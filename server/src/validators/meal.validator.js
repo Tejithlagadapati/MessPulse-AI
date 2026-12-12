@@ -13,7 +13,7 @@ const statusSchema = z.enum(["SCHEDULED", "OPEN", "CLOSED", "CANCELLED"]);
 const createMealSchema = z.object({
     date: dateSchema,
     mealType: mealTypeSchema,
-    hostelId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid hostelId").optional(),
+    hostelId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid hostelId"),
     dishes: dishesSchema,
     cutoffTime: cutoffSchema,
     status: statusSchema.optional()

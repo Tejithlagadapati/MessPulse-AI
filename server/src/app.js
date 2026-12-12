@@ -8,6 +8,7 @@ const feedbackRoutes = require("./routes/feedback.routes");
 const kitchenRoutes = require("./routes/kitchen.routes");
 const preparationRoutes = require("./routes/preparation.routes");
 const hostelRoutes = require("./routes/hostel.routes");
+const analyticsRoutes = require("./routes/analytics.routes");
 const { errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
@@ -28,6 +29,7 @@ app.use("/api/feedback", feedbackRoutes);
 app.use("/api/kitchen", kitchenRoutes);
 app.use("/api/preparation", preparationRoutes);
 app.use("/api/hostels", hostelRoutes);
+app.use("/api/analytics", analyticsRoutes);
 
 // Health check API
 app.get("/api/health", (req, res) => {

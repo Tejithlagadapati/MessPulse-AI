@@ -5,9 +5,11 @@ const jwt = require("jsonwebtoken");
 process.env.JWT_SECRET = "test-secret-long-enough-for-kitchen-tests";
 const KitchenRecord = require("../src/models/KitchenRecord");
 const Meal = require("../src/models/Meal");
+const Hostel = require("../src/models/Hostel");
 const app = require("../src/app");
 const records = new Map();
 const meals = new Map();
+const inactiveHostels = new Set();
 const hostelA = "64b000000000000000000001";
 const hostelB = "64b000000000000000000002";
 const mealA = "64b000000000000000000101";
@@ -31,6 +33,7 @@ before(async () => {
     meals.set(mealA, { _id: mealA, hostelId: hostelA });
     meals.set(mealB, { _id: mealB, hostelId: hostelB });
     Meal.findById = async (id) => meals.get(String(id)) || null;
+    Hostel.findOne = async ({ _id, status }) => status === "ACTIVE" && !inactiveHostels.has(String(_id)) && [hostelA, hostelB].includes(String(_id)) ? { _id } : null;
     KitchenRecord.create = async (data) => {
         const exists = [...records.values()].find((record) => record.mealId === String(data.mealId));
         if (exists) { const error = new Error("duplicate"); error.code = 11000; error.keyPattern = { mealId: 1 }; throw error; }
@@ -69,11 +72,26 @@ const body = (mealId = mealA, overrides = {}) => ({
 });
 
 test("kitchen staff can create a record using meal hostel and authenticated recorder", async () => {
-    const result = await request("/api/kitchen/records", { method: "POST", auth: staff, body: body() });
+    const result = await request("/api/kitchen/records", { method: "POST", auth: staff, body: body(mealA, { actualAttendance: 84 }) });
     assert.equal(result.status, 201);
     assert.equal(result.json.data.record.hostelId, hostelA);
     assert.equal(result.json.data.record.recordedBy, staffId);
     assert.equal(result.json.data.record.preparedQuantityKg, 10);
+    assert.equal(result.json.data.record.actualAttendance, 84);
+});
+
+test("actual attendance can be corrected explicitly and survives unrelated edits", async () => {
+    const record = [...records.values()].find((item) => item.mealId === mealA);
+    const corrected = await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { actualAttendance: 81 } });
+    assert.equal(corrected.status, 200);
+    assert.equal(corrected.json.data.record.actualAttendance, 81);
+    const edited = await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { notes: "End-of-service note" } });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.json.data.record.actualAttendance, 81);
+    assert.equal((await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { actualAttendance: -1 } })).status, 400);
+    assert.equal((await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { actualAttendance: 81.5 } })).status, 400);
+    assert.equal((await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { actualAttendance: "81" } })).status, 400);
+    assert.equal((await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: student, body: { actualAttendance: 80 } })).status, 403);
 });
 
 test("duplicate records, negative quantities, and excessive leftovers are rejected", async () => {
@@ -104,6 +122,10 @@ test("admins can read records across hostels and update authorized records", asy
     assert.equal(edit.status, 404);
     const adminEdit = await request(`/api/kitchen/records/${created.json.data.record._id}`, { method: "PATCH", auth: admin, body: { notes: "Verified" } });
     assert.equal(adminEdit.status, 200);
+    assert.equal(adminEdit.json.data.record.actualAttendance, undefined);
+    const attendanceEdit = await request(`/api/kitchen/records/${created.json.data.record._id}`, { method: "PATCH", auth: admin, body: { actualAttendance: 120 } });
+    assert.equal(attendanceEdit.status, 200);
+    assert.equal(attendanceEdit.json.data.record.actualAttendance, 120);
 });
 
 test("dashboard calculates prepared, leftover, served, waste, percentage, and meal breakdown", async () => {
@@ -117,4 +139,15 @@ test("dashboard calculates prepared, leftover, served, waste, percentage, and me
     assert.equal(result.json.data.mealWiseBreakdown.length, 2);
     const scoped = await request("/api/kitchen/records/dashboard", { auth: staff });
     assert.equal(scoped.json.data.mealWiseBreakdown.length, 1);
+});
+
+test("kitchen staff may read historical records at an inactive hostel but cannot update them", async () => {
+    const record = makeRecord({ mealId: mealA, hostelId: hostelA, recordedBy: staffId, preparedQuantityKg: 10, leftoverQuantityKg: 2, shortageOccurred: false });
+    inactiveHostels.add(hostelA);
+    const read = await request(`/api/kitchen/records/${record._id}`, { auth: staff });
+    assert.equal(read.status, 200);
+    const update = await request(`/api/kitchen/records/${record._id}`, { method: "PATCH", auth: staff, body: { notes: "Correction" } });
+    assert.equal(update.status, 409);
+    assert.equal(update.json.error.code, "HOSTEL_INACTIVE");
+    inactiveHostels.delete(hostelA);
 });

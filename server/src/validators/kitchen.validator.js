@@ -2,6 +2,7 @@ const { z } = require("zod");
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const quantity = z.number().finite().min(0);
+const actualAttendance = z.number().int().min(0).nullable().optional();
 const dish = z.object({
     dishName: z.string().trim().min(1).max(120),
     preparedQuantityKg: quantity,
@@ -14,6 +15,7 @@ const createKitchenRecordSchema = z.object({
     mealId: id,
     preparedQuantityKg: quantity,
     leftoverQuantityKg: quantity,
+    actualAttendance,
     shortageOccurred: z.boolean().default(false),
     shortageDetails: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(2000).optional(),
@@ -25,6 +27,7 @@ const createKitchenRecordSchema = z.object({
 const updateKitchenRecordSchema = z.object({
     preparedQuantityKg: quantity.optional(),
     leftoverQuantityKg: quantity.optional(),
+    actualAttendance,
     shortageOccurred: z.boolean().optional(),
     shortageDetails: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(2000).optional(),

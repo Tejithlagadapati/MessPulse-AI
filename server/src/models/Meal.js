@@ -12,4 +12,5 @@ const mealSchema = new mongoose.Schema({
 
 mealSchema.index({ hostelId:  1, date: 1, mealType: 1 }, { unique: true });
 mealSchema.index({ date: 1, status: 1 });
+mealSchema.index({ date: 1, hostelId: 1, mealType: 1 });
 module.exports = mongoose.models.Meal || mongoose.model("Meal", mealSchema);
