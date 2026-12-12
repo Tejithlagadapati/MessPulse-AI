@@ -377,4 +377,100 @@ The project was developed through an iterative workflow:
 1. Define the feature requirements.
 2. Provide implementation instructions through Code0.
 3. Review the generated code and changes.
-4. Run the
+4. Run the application and automated tests.
+5. Identify issues and refine the implementation.
+6. Verify the changes before proceeding to the next development milestone.
+
+### Specific Development Tasks Assisted by Code0
+
+**1. Role-Based Frontend Development**
+
+Used Code0 to assist with implementing the React application structure, authentication context, protected routes, and separate workspaces for students, kitchen staff, and administrators.
+
+**2. Student Meal Check-in and Feedback**
+
+Used Code0 to assist with implementing EAT/SKIP responses, meal cutoff handling, feedback submission, and editing workflows.
+
+**3. Kitchen Operations and Food Preparation Logic**
+
+Used Code0 to assist with implementing meal management, kitchen records, preparation recommendations, shortage tracking, and actual attendance recording.
+
+**4. Backend API Development**
+
+Used Code0 to assist with developing Express routes, controllers, services, MongoDB models, request validation, JWT authentication, and role-based access control.
+
+**5. AI Feedback Digest and Backend Testing**
+
+Used Code0 to assist with integrating the Groq API, implementing structured AI feedback analysis, debugging backend functionality, and expanding automated test coverage.
+
+The development process involved reviewing AI-generated changes, executing commands, testing functionality, and refining implementations rather than accepting generated code without verification.
+
+---
+
+## 📸 Screenshots and Demonstration
+
+Screenshots and a demonstration video will be added here as the application reaches its final integrated state.
+
+Suggested screenshots:
+
+| Screen | Description |
+|---|---|
+| Login | Authentication interface |
+| Student Dashboard | Meal schedule and EAT/SKIP responses |
+| Student Feedback | Meal ratings and comments |
+| Kitchen Dashboard | Daily kitchen operations |
+| Preparation Recommendations | Food preparation estimates |
+| AI Feedback Digest | AI-generated feedback insights |
+| Admin Dashboard | Campus-wide analytics |
+| Hostel Management | Multi-hostel administration |
+
+*Replace this section with actual application screenshots or a demonstration video before final submission.*
+
+---
+
+## 🔒 Security Considerations
+
+- JWT-based authentication.
+- Password hashing.
+- Role-based access control.
+- Input validation.
+- Rate limiting for sensitive endpoints.
+- Security headers.
+- Generic error responses.
+- Environment-based secret management.
+- Request logging designed to avoid sensitive user data and provider prompts.
+
+---
+
+## 🗺️ Project Development Status
+
+MessPulse AI is being developed incrementally.
+
+Completed development milestones include:
+
+- Backend hostel management.
+- Actual attendance recording.
+- Campus analytics APIs.
+- AI feedback digest integration.
+- Backend hardening and pagination.
+- Role-based student, kitchen staff, and admin frontend workspaces.
+
+Live MongoDB integration testing, final AI provider verification, and end-to-end application validation are part of the remaining development work.
+
+---
+
+## 👨‍💻 Author
+
+**Tejith Lagadapati**
+
+Computer Science and Engineering Student
+
+GitHub: [@Tejithlagadapati](https://github.com/Tejithlagadapati)
+
+Project Repository: [MessPulse AI](https://github.com/Tejithlagadapati/MessPulse-AI)
+
+---
+
+## 📄 License
+
+This project is currently available for educational and demonstration purposes. A formal open-source license can be added separately.
