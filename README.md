@@ -1,6 +1,6 @@
 # 🍽️ MessPulse AI
 
-### AI-Powered Hostel Mess Management & Food Waste Reduction Platform
+### AI-Powered Hostel Mess Management & Food Waste Reduction Platform.
 
 MessPulse AI is a smart hostel mess management platform designed to improve food planning, reduce food waste, and understand student food preferences through data-driven insights and AI-powered feedback analysis.
 
